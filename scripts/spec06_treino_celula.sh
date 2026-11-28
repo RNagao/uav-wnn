@@ -26,13 +26,18 @@ B=${B:-50000000}
 RAIZ_DADOS=${RAIZ_DADOS:-/home/rnagao/mestrado/fusao}
 RUNS=${RUNS:-spec06-50M}
 CEL="T${T}-a${NA}s${NS//,/-}"
-GRADE="$RAIZ_DADOS/reports/spec06-busca-a${NA}s${NS//,/-}.json"
-SAIDA="$RAIZ_DADOS/runs/$RUNS/$CEL"
-LOG="$RAIZ_DADOS/reports/$RUNS-$CEL.log"
+# ROTULO separa vários modelos do MESMO (Na, T) — ex.: os 5 melhores da grade
+# `mapeamento`. Sem ele, o rótulo é o de sempre, que o `--promover` espera.
+ROTULO=${ROTULO:-$CEL}
+GRADE=${GRADE:-"$RAIZ_DADOS/reports/spec06-busca-a${NA}s${NS//,/-}.json"}
+SAIDA="$RAIZ_DADOS/runs/$RUNS/$ROTULO"
+LOG="$RAIZ_DADOS/reports/$RUNS-$ROTULO.log"
 
 [ -f "$GRADE" ] || { echo "sem grade: $GRADE"; exit 1; }
-if pgrep -f "spec06_treino_multiagente.py --na $NA --ns $NS --resolucao $T " >/dev/null; then
-  echo "já há um treino de $CEL rodando:"; pgrep -af "spec06_treino_multiagente.py --na $NA --ns $NS --resolucao $T " | head -1; exit 1
+# A trava é pela pasta de SAÍDA: dois treinos do mesmo (Na, T) em pastas diferentes
+# podem rodar juntos; dois na mesma pasta, não.
+if pgrep -f -- "--saida $SAIDA( |\$)" >/dev/null; then
+  echo "já há um treino gravando em $SAIDA:"; pgrep -af -- "--saida $SAIDA( |\$)" | head -1; exit 1
 fi
 mkdir -p "$RAIZ_DADOS/runs/$RUNS" "$RAIZ_DADOS/reports"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
@@ -41,7 +46,7 @@ nohup uv run python scripts/spec06_treino_multiagente.py \
   --config-de "$GRADE" --b-max "$B" --val-n 100 \
   --saida "$SAIDA" "$@" \
   >> "$LOG" 2>&1 &
-echo "lançado: treino $CEL (pid $!) · log: $LOG"
+echo "lançado: treino $ROTULO (pid $!) · log: $LOG"
 sleep 20
 if ! kill -0 "$!" 2>/dev/null; then echo "MORREU na inicialização — veja $LOG"; tail -5 "$LOG"; exit 1; fi
 grep -v "^nohup" "$LOG" | head -4

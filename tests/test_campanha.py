@@ -538,8 +538,9 @@ def test_hp_padrao_e_o_vencedor_da_t064():
     """Sem flag nenhuma, o treinador tem de produzir EXATAMENTE a config publicada
     — senão as células já treinadas deixam de ser reproduzíveis por este script."""
     t = _treino()
+    # `seed_mapeamento = 0` é o `seed=0` que o treinador sempre usou no mapeamento
     assert t.HP_PADRAO == {"passo": 8e-4, "sigma": 0.35, "tupla": 12,
-                           "phi": 0.85, "m": 8}
+                           "phi": 0.85, "m": 8, "seed_mapeamento": 0}
 
 
 def test_fila_resolve_checkpoint_exato_unico_ou_recusa_ambiguidade(tmp_path):

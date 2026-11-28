@@ -80,7 +80,8 @@ como o conjunto único de hiperparâmetros do Lamenza exige."""
 SEED_TREINO_BASE = 2_000_000
 
 
-HP_PADRAO = {"passo": PASSO, "sigma": SIGMA, "tupla": N_TUPLA, "phi": PHI, "m": M}
+HP_PADRAO = {"passo": PASSO, "sigma": SIGMA, "tupla": N_TUPLA, "phi": PHI, "m": M,
+             "seed_mapeamento": 0}
 """Os hiperparâmetros que a grade varre, com o vencedor da T-06.4 como padrão.
 
 Viraram parâmetro (`--passo`, `--sigma`, `--tupla`, `--phi`, `--m`, ou de uma vez
@@ -156,7 +157,11 @@ def construir(cfg, na: int, t_res: int = T_RES, retomar: Path | None = None,
             corpus if corpus is not None else corpus_de_observacoes(cfg))
     ap = APROXIMADORES["ntupla_dissertacao"](
         n_bits=termo.n_bits, tamanho_tupla=hp["tupla"], phi=hp["phi"],
-        taxa_ator=hp["passo"], seed=0, d_saida=D_SAIDA, n_dims_codificador=d_obs,
+        # `seed_mapeamento` é a semente CRUA do sorteio das tuplas — a mesma que o eixo
+        # `seed_mapeamento` da grade `mapeamento` do `spec06_busca.py` entrega ao
+        # aproximador. O padrão 0 é o de todos os modelos treinados antes dele.
+        taxa_ator=hp["passo"], seed=int(hp["seed_mapeamento"]), d_saida=D_SAIDA,
+        n_dims_codificador=d_obs,
         limiares_por_dim=t_res)
     if retomar is not None:
         rp = Path(retomar)
@@ -336,6 +341,7 @@ def treinar(na: int, nss: tuple[int, ...] | int, b_max: int, replica: str,
     config = {"na": na, "ns": nss[0] if len(nss) == 1 else list(nss),
               "passo": hp["passo"], "sigma": hp["sigma"], "T": t_res,
               "n": hp["tupla"], "phi": hp["phi"], "m": hp["m"], "gamma": GAMMA,
+              "seed_mapeamento": int(hp["seed_mapeamento"]),
               "replica": replica, "parameter_sharing": True,
               "recompensa_por_na": True,
               "retomado_de": str(retomar) if retomar else None,
@@ -583,6 +589,9 @@ def main() -> int:
     ap.add_argument("--tupla", type=int, default=None)
     ap.add_argument("--phi", type=float, default=None)
     ap.add_argument("--m", type=int, default=None)
+    ap.add_argument("--seed-mapeamento", type=int, default=None,
+                    help="semente crua do mapeamento das tuplas (padrão 0); a da "
+                         "grade `mapeamento` do spec06_busca.py")
     ap.add_argument("--retomar", type=Path, default=None,
                     help="dir de checkpoint (ex.: models/T32/em-treino/a8s24) para "
                          "continuar o treino em vez de recomeçar do zero")
@@ -634,7 +643,7 @@ def main() -> int:
               f"{hp['cobertura_grade']:.1%} SR {hp['sr_grade']:.1%} abortos "
               f"{hp['abortos_grade']}", flush=True)
         hp.pop("resolucao")
-    for k in ("passo", "sigma", "tupla", "phi", "m"):
+    for k in ("passo", "sigma", "tupla", "phi", "m", "seed_mapeamento"):
         if getattr(a, k) is not None:
             hp[k] = getattr(a, k)
     hp_ef = {**HP_PADRAO, **hp}
@@ -649,7 +658,8 @@ def main() -> int:
     print(f"SPEC-06 escalada multiagente · "
           f"{'config da grade' if hp else 'config vencedora (T-06.4)'} "
           f"(passo {hp_ef['passo']:g}, σ {hp_ef['sigma']:g}, T {a.resolucao}, "
-          f"n {hp_ef['tupla']}, φ {hp_ef['phi']:g}, m {hp_ef['m']})\n", flush=True)
+          f"n {hp_ef['tupla']}, φ {hp_ef['phi']:g}, m {hp_ef['m']}, "
+          f"mapeamento {hp_ef['seed_mapeamento']})\n", flush=True)
     treinar(a.na, nss, a.b_max, a.replica, saida, a.progresso_cada,
             a.resolucao, a.retomar, a.sem_parada, a.passos_previos, a.val_n,
             None if str(a.c_max).lower() == "none" else float(a.c_max), hp=hp,
