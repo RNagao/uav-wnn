@@ -51,9 +51,12 @@ from pathlib import Path
 
 import numpy as np
 
+# Segue `UAVWNN_REFERENCE_ROOT` como o `uavwnn.refenv.loader`: num worktree sem o
+# submodule inicializado, o caminho relativo achava zero checkpoints e o atestado
+# RF-05 do MADDPG saía com "sem checkpoint" em vez de rodar.
 RAIZ_CKPT = Path(
-    "vendor/gradys-data-collection/scenario/003-collaboration/runs/results"
-)
+    os.environ.get("UAVWNN_REFERENCE_ROOT", "vendor/gradys-data-collection")
+) / "scenario" / "003-collaboration" / "runs" / "results"
 
 # Defaults do `main.py` do submodule (linhas 108-109). Não são palpite: são o
 # que gerou os pesos que estamos medindo.
