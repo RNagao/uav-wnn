@@ -120,6 +120,27 @@ def test_seed_tuple_nunca_coincide_com_seed_train():
         assert p.seed_tuple != p.seed_train
 
 
+def test_seed_mapeamento_desamarra_o_ladrilhamento_de_seed_train():
+    """Com o ladrilhamento como eixo de busca, ele não pode variar com `seed_train`
+    — senão o eixo mediria o sorteio do ruído junto. O valor é a semente CRUA: o
+    que se pede é o que chega ao sorteio, e `7919 + k` reproduz o ladrilhamento que
+    `seed_train = k` tinha amarrado."""
+    for k in (0, 42, 7919, 7920, 7921):
+        vistos = {PapeisDeSemente(seed_train=s, seed_mapeamento=k).seed_tuple
+                  for s in range(5)}
+        assert vistos == {k}
+    for s in range(3):
+        assert (PapeisDeSemente(seed_train=9, seed_mapeamento=7919 + s).seed_tuple
+                == PapeisDeSemente(seed_train=s).seed_tuple)
+    p = PapeisDeSemente(seed_train=0, seed_mapeamento=42)
+    assert p.como_dict()["seed_mapeamento"] == p.como_dict()["seed_tuple"] == 42
+    # sem o eixo, o manifesto das corridas antigas não muda de forma
+    assert "seed_mapeamento" not in PapeisDeSemente(seed_train=0).como_dict()
+    with pytest.raises(ValueError):
+        _ = PapeisDeSemente(seed_train=0, seed_mapeamento=1,
+                            ladrilhamento_fixo=True).seed_tuple
+
+
 def test_rngs_de_politica_e_cenario_sao_independentes():
     """Se os cenários de treino saíssem do gerador do ruído, mudar o número de
     passos mudaria os cenários — e duas corridas com orçamentos diferentes
@@ -316,6 +337,43 @@ def test_o_eixo_de_normalizacao_esta_nas_duas_grades():
         assert set(grade[nivel]["normalizar"]) == {False, True}
 
 
+def test_a_grade_mapeamento_varre_a_semente_do_mapeamento():
+    """O nível `mapeamento`: passo e normalização fixos, e a semente do mapeamento
+    como eixo — que só existe nele, para as grades antigas seguirem reprodutíveis."""
+    busca = _busca()
+    eixos = busca.GRADE["mapeamento"]
+    assert eixos["passo_efetivo"] == (8e-4,)
+    assert eixos["normalizar"] == (False,)
+    assert eixos["sigma"] == busca.GRADE["completo"]["sigma"]
+    assert eixos["resolucao"] == (16, 32)       # T = 64 saiu por custo
+    assert eixos["passos_m"] == busca.GRADE["completo"]["passos_m"]
+    assert eixos["tupla"] == (8, 12, 16)        # n = 16 no lugar do 24, por custo
+    assert [busca.PHI[i] for i in eixos["idx_critico"]] == [0.70, 0.85, 0.90]
+    # os índices antigos não podem mudar de φ: registros gravados guardam o índice
+    assert busca.PHI[:4] == (0.70, 0.85, 0.99, 1.0)
+    assert busca.amostrar(24) == busca.amostrar(24)
+    assert max(p["idx_critico"] for p in busca.amostrar(200)) < 4
+    assert eixos["seed_mapeamento"] == (7919, 7920, 7921, 0, 42)
+    for nivel in ("desempate", "decisao", "reduzido", "completo"):
+        assert "seed_mapeamento" not in busca.GRADE[nivel]
+
+    # 500 mil passos só nesta grade; o padrão dos outros níveis e modos não muda
+    assert busca.b_sweep_padrao("grade", "mapeamento") == 500_000
+    for nivel in ("desempate", "decisao", "reduzido", "completo"):
+        assert busca.b_sweep_padrao("grade", nivel) == 400_000
+    assert busca.b_sweep_padrao("aleatoria", "mapeamento") == 400_000
+    assert busca.b_sweep_padrao("longa", "mapeamento") == 400_000
+
+    pontos = busca.grade("mapeamento")
+    assert len(pontos) == 3 * 2 * 3 * 4 * 3 * len(eixos["seed_mapeamento"])
+    assert "seed_mapeamento" in busca._EIXOS
+    # dois pontos que só diferem no mapeamento são corridas DISTINTAS na retomada
+    a, b = (dict(p, aproximador="x", seed_train=0) for p in pontos[:2])
+    assert a["seed_mapeamento"] != b["seed_mapeamento"]
+    assert busca._chave(a, a.keys() & busca._EIXOS) != \
+        busca._chave(b, b.keys() & busca._EIXOS)
+
+
 def test_a_faixa_padronizada_e_a_dos_autores():
     """`min: -1.5, max: 1.5` em TODAS as configurações do `anbubus`, e a faixa só
     faz sentido junto com a normalização: são ±1,5 DESVIOS."""
@@ -480,8 +538,9 @@ def test_hp_padrao_e_o_vencedor_da_t064():
     """Sem flag nenhuma, o treinador tem de produzir EXATAMENTE a config publicada
     — senão as células já treinadas deixam de ser reproduzíveis por este script."""
     t = _treino()
+    # `seed_mapeamento = 0` é o `seed=0` que o treinador sempre usou no mapeamento
     assert t.HP_PADRAO == {"passo": 8e-4, "sigma": 0.35, "tupla": 12,
-                           "phi": 0.85, "m": 8}
+                           "phi": 0.85, "m": 8, "seed_mapeamento": 0}
 
 
 def test_fila_resolve_checkpoint_exato_unico_ou_recusa_ambiguidade(tmp_path):
