@@ -358,19 +358,37 @@ def b_sweep_padrao(modo: str, nivel: str) -> int:
     return B_SWEEP_PADRAO
 
 
+GRADE_EXTENSAO = {
+    # T = 48 e 64 na grade `mapeamento` (2026-12-03). O motivo de `T = 64` ter saído
+    # era o par `T64/n24` (0,9 GB por worker); sem `n = 24`, e com `n = 8` vencendo
+    # (256 posições por RAM), a resolução alta ficou barata — e a pergunta "um
+    # termômetro maior ajuda?" pede o eixo. Entra como EXTENSÃO, e não no eixo do
+    # nível, para os 1 080 pontos já feitos manterem o `id` (p918, p544, …).
+    "mapeamento": ({"resolucao": (48, 64)},),
+}
+"""Blocos acrescentados DEPOIS do produto do nível, com `id` continuando a contagem.
+
+Acrescentar um valor no meio de um eixo renumera todo o produto cartesiano; a
+extensão troca os eixos indicados, faz o produto do bloco novo e o anexa — os pontos
+antigos ficam onde estavam e o `--retomar` (que casa por eixos) não refaz nenhum.
+"""
+
+
 def grade(nivel: str) -> list[dict]:
-    """Produto cartesiano dos eixos — a grade **completa** naquele nível.
+    """Produto cartesiano dos eixos — a grade **completa** naquele nível, seguida das
+    extensões de `GRADE_EXTENSAO`.
 
     Os pontos são **compartilhados** pelos dois modelos, como na busca aleatória:
     cada configuração tem par exato no outro modelo, e a comparação é pareada por
     configuração e não só por orçamento.
     """
     import itertools
-    eixos = GRADE[nivel]
-    chaves = list(eixos)
     fora = []
-    for i, combo in enumerate(itertools.product(*(eixos[k] for k in chaves))):
-        fora.append({"id": i, **dict(zip(chaves, combo))})
+    for troca in ({}, *GRADE_EXTENSAO.get(nivel, ())):
+        eixos = {**GRADE[nivel], **troca}
+        chaves = list(eixos)
+        for combo in itertools.product(*(eixos[k] for k in chaves)):
+            fora.append({"id": len(fora), **dict(zip(chaves, combo))})
     return fora
 
 
@@ -1122,6 +1140,16 @@ def main() -> int:
     parede = time.perf_counter() - t0
 
     import collections
+    # O `id` de cada registro passa a ser o da TAREFA desta grade, pelo casamento de
+    # eixos — não o que estava gravado. Registros reaproveitados de uma versão
+    # anterior do nível trazem o `id` do produto cartesiano DAQUELA versão, e agrupar
+    # por ele partia um ponto em dois ou fundia dois pontos diferentes (medido na
+    # grade `mapeamento` de 2026-11: 1 084 "pontos" para 1 080 configurações, com
+    # grupos de 1, 2 e 4 corridas em vez de 3).
+    if a.modo == "grade":
+        id_de = {tuple(sorted((k, s_[k]) for k in s_.keys() & _EIXOS)): s_["id"] for s_ in amostras}
+        for x in res:
+            x["id"] = id_de.get(tuple(sorted((k, x[k]) for k in x.keys() & _EIXOS)), x["id"])
     por = collections.defaultdict(list)
     for x in res:
         por[(x["aproximador"], x["id"])].append(x)

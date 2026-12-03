@@ -345,7 +345,16 @@ def test_a_grade_mapeamento_varre_a_semente_do_mapeamento():
     assert eixos["passo_efetivo"] == (8e-4,)
     assert eixos["normalizar"] == (False,)
     assert eixos["sigma"] == busca.GRADE["completo"]["sigma"]
-    assert eixos["resolucao"] == (16, 32)       # T = 64 saiu por custo
+    assert eixos["resolucao"] == (16, 32)       # T = 48 e 64 entram como EXTENSÃO
+    g = busca.grade("mapeamento")
+    base = 1 * 3 * 2 * 3 * 4 * 3 * 1 * 5
+    assert len(g) == 2 * base and [p_["id"] for p_ in g] == list(range(2 * base))
+    assert {p_["resolucao"] for p_ in g[:base]} == {16, 32}       # ids antigos intactos
+    assert {p_["resolucao"] for p_ in g[base:]} == {48, 64}
+    # os modelos de 50 M continuam com o id com que foram batizados
+    p918 = g[918]
+    assert (p918["resolucao"], p918["tupla"], p918["passos_m"], p918["sigma"], p918["seed_mapeamento"]) == (32, 8, 8, 0.50, 0)
+    assert len({tuple(sorted(p_.items())) for p_ in ({k: v for k, v in q.items() if k != "id"} for q in g)}) == 2 * base
     assert eixos["passos_m"] == busca.GRADE["completo"]["passos_m"]
     assert eixos["tupla"] == (8, 12, 16)        # n = 16 no lugar do 24, por custo
     assert [busca.PHI[i] for i in eixos["idx_critico"]] == [0.70, 0.85, 0.90]
@@ -365,7 +374,7 @@ def test_a_grade_mapeamento_varre_a_semente_do_mapeamento():
     assert busca.b_sweep_padrao("longa", "mapeamento") == 400_000
 
     pontos = busca.grade("mapeamento")
-    assert len(pontos) == 3 * 2 * 3 * 4 * 3 * len(eixos["seed_mapeamento"])
+    assert len(pontos) == 2 * 3 * 2 * 3 * 4 * 3 * len(eixos["seed_mapeamento"])   # base + extensão T 48/64
     assert "seed_mapeamento" in busca._EIXOS
     # dois pontos que só diferem no mapeamento são corridas DISTINTAS na retomada
     a, b = (dict(p, aproximador="x", seed_train=0) for p in pontos[:2])
