@@ -29,13 +29,19 @@ G="$RAIZ_DADOS/results/etapa2"
 ARQ="$C/_vizinho-exato-ate-2026-11-30"
 ARQG="$G/_vizinho-exato-ate-2026-11-30"
 RUNS="$RAIZ_DADOS/runs/spec06-50M-mapeamento"
-IDS=(906 371 611 918 544)
+# IDS e COM_MADDPG por ambiente: para um modelo novo depois do primeiro lote,
+#   IDS="1693" COM_MADDPG=0 bash scripts/spec06_campanha_mapeamento.sh
+# roda só ele — o MADDPG de Na 2 já foi refeito com o vizinho divulgado.
+read -r -a IDS <<< "${IDS:-906 371 611 918 544}"
+COM_MADDPG=${COM_MADDPG:-1}
 ts() { date '+%F %T'; }
 
 ckpt() { ls -d "$RUNS"/p"$1"-T*-a2s12-24-36/checkpoints/deploy; }
 
 # -- 1. arquivar o MADDPG de Na 2 sob ruído com vizinho exato ----------------
-if [ ! -d "$ARQ" ]; then
+if [ "$COM_MADDPG" != 1 ]; then
+  echo "[$(ts)] COM_MADDPG=0 — MADDPG e arquivamento pulados"
+elif [ ! -d "$ARQ" ]; then
   mkdir -p "$ARQ/logs" "$ARQG"
   n=0
   for f in "$C"/maddpg-a2s*-sigma10-*.csv "$C"/maddpg-a2s*-sigma25-*.csv \
@@ -82,7 +88,7 @@ mkdir -p "$C/logs"
 echo "[$(ts)] atestados RF-05 (vizinho divulgado) · 5 modelos + MADDPG · a2s12/24/36"
 {
   for NS in 12 24 36; do
-    echo "maddpg $NS -"
+    [ "$COM_MADDPG" = 1 ] && echo "maddpg $NS -"
     for id in "${IDS[@]}"; do echo "wnn-map-p$id $NS $(ckpt "$id")"; done
   done
 } | xargs -d '\n' -P "$PARALELO" -I{} bash -c 'gate $1 $2 $3' _ {}
@@ -90,7 +96,8 @@ echo "[$(ts)] atestados RF-05 (vizinho divulgado) · 5 modelos + MADDPG · a2s12
 # -- 3. campanha --------------------------------------------------------------
 MODELOS=""
 for id in "${IDS[@]}"; do MODELOS="$MODELOS,wnn-map-p$id=$(ckpt "$id")"; done
-MODELOS="${MODELOS#,},maddpg"
+MODELOS="${MODELOS#,}"
+[ "$COM_MADDPG" = 1 ] && MODELOS="$MODELOS,maddpg"
 fila() {
   uv run python scripts/spec06_campanha_fila.py --modelos "$MODELOS" --celulas 2:12,24,36 \
     --paralelo "$PARALELO" --gates "$G" --dir-saida "$C" "$@"
@@ -101,4 +108,4 @@ for S in $SIGMAS; do
   echo "[$(ts)] campanha · σ=$S · sem-kf, com-kf"
   fila --regimes sem-kf,com-kf --sigmas "$S"
 done
-echo "[$(ts)] FIM — CSVs em $C/wnn-map-p*-a2s*.csv e $C/maddpg-a2s*.csv"
+echo "[$(ts)] FIM (${IDS[*]}) — CSVs em $C/wnn-map-p*-a2s*.csv"
