@@ -348,13 +348,13 @@ def test_a_grade_mapeamento_varre_a_semente_do_mapeamento():
     assert eixos["resolucao"] == (16, 32)       # T = 48 e 64 entram como EXTENSÃO
     g = busca.grade("mapeamento")
     base = 1 * 3 * 2 * 3 * 4 * 3 * 1 * 5
-    assert len(g) == 2 * base and [p_["id"] for p_ in g] == list(range(2 * base))
+    assert len(g) == 2 * base + 108 and [p_["id"] for p_ in g] == list(range(len(g)))   # + blocos de φ 0,70
     assert {p_["resolucao"] for p_ in g[:base]} == {16, 32}       # ids antigos intactos
-    assert {p_["resolucao"] for p_ in g[base:]} == {48, 64}
+    assert {p_["resolucao"] for p_ in g[base:2 * base]} == {48, 64}
     # os modelos de 50 M continuam com o id com que foram batizados
     p918 = g[918]
     assert (p918["resolucao"], p918["tupla"], p918["passos_m"], p918["sigma"], p918["seed_mapeamento"]) == (32, 8, 8, 0.50, 0)
-    assert len({tuple(sorted(p_.items())) for p_ in ({k: v for k, v in q.items() if k != "id"} for q in g)}) == 2 * base
+    assert len({tuple(sorted(p_.items())) for p_ in ({k: v for k, v in q.items() if k != "id"} for q in g)}) == len(g)
     assert eixos["passos_m"] == busca.GRADE["completo"]["passos_m"]
     assert eixos["tupla"] == (8, 12, 16)        # n = 16 no lugar do 24, por custo
     assert [busca.PHI[i] for i in eixos["idx_critico"]] == [0.70, 0.85, 0.90]
@@ -374,7 +374,18 @@ def test_a_grade_mapeamento_varre_a_semente_do_mapeamento():
     assert busca.b_sweep_padrao("longa", "mapeamento") == 400_000
 
     pontos = busca.grade("mapeamento")
-    assert len(pontos) == 2 * 3 * 2 * 3 * 4 * 3 * len(eixos["seed_mapeamento"])   # base + extensão T 48/64
+    # base + extensão T 48/64 (2 160) + os três blocos de φ 0,70 com T 128, n 6 e m 2
+    assert len(pontos) == 2 * 3 * 2 * 3 * 4 * 3 * len(eixos["seed_mapeamento"]) + 72 + 18 + 18
+    novos = pontos[2160:]
+    assert {busca.PHI[p["idx_critico"]] for p in novos} == {0.70}
+    assert all(p["resolucao"] == 128 or p["tupla"] == 6 or p["passos_m"] == 2 for p in novos)
+    # nenhum ponto repetido, e os modelos já treinados mantêm o id
+    chaves = [tuple(sorted((k, v) for k, v in p.items() if k != "id")) for p in pontos]
+    assert len(set(chaves)) == len(pontos)
+    assert [p["id"] for p in pontos] == list(range(len(pontos)))
+    p1801 = pontos[1801]
+    assert (p1801["resolucao"], p1801["sigma"], p1801["tupla"], p1801["passos_m"], p1801["idx_critico"],
+            p1801["seed_mapeamento"]) == (48, 0.50, 8, 4, 0, 7920)
     assert "seed_mapeamento" in busca._EIXOS
     # dois pontos que só diferem no mapeamento são corridas DISTINTAS na retomada
     a, b = (dict(p, aproximador="x", seed_train=0) for p in pontos[:2])

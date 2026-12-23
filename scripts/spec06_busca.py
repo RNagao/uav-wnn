@@ -358,13 +358,28 @@ def b_sweep_padrao(modo: str, nivel: str) -> int:
     return B_SWEEP_PADRAO
 
 
+_PHI070 = {"sigma": (0.35, 0.50), "idx_critico": (0,), "seed_mapeamento": (0, 42, 7920)}
+"""O que os três blocos de φ = 0,70 têm em comum."""
+
 GRADE_EXTENSAO = {
     # T = 48 e 64 na grade `mapeamento` (2026-12-03). O motivo de `T = 64` ter saído
     # era o par `T64/n24` (0,9 GB por worker); sem `n = 24`, e com `n = 8` vencendo
     # (256 posições por RAM), a resolução alta ficou barata — e a pergunta "um
     # termômetro maior ajuda?" pede o eixo. Entra como EXTENSÃO, e não no eixo do
     # nível, para os 1 080 pontos já feitos manterem o `id` (p918, p544, …).
-    "mapeamento": ({"resolucao": (48, 64)},),
+    #
+    # Três blocos de 2026-12-22, com φ FIXO em 0,70 (nos 11 treinos de 50 M, os
+    # quatro melhores têm φ = 0,70; a vantagem não aparece a 500 mil passos). Novos:
+    # `T = 128`, `n = 6` e `m = 2` — `m` porque o SR sobe sem parar de 32 a 4 (27 →
+    # 81 % com φ 0,70, T ≥ 32, n 8/12) e 4 era a ponta da faixa. Saem σ = 0,20 (94 %
+    # de abortos) e m ≥ 8. Três sementes do mapeamento, não cinco, por custo. Os
+    # blocos não se sobrepõem entre si nem aos pontos antigos: 72 + 18 + 18 = 108.
+    "mapeamento": (
+        {"resolucao": (48, 64)},
+        {**_PHI070, "resolucao": (32, 48, 64, 128), "tupla": (6, 8, 12), "passos_m": (2,)},
+        {**_PHI070, "resolucao": (128,), "tupla": (6, 8, 12), "passos_m": (4,)},
+        {**_PHI070, "resolucao": (32, 48, 64), "tupla": (6,), "passos_m": (4,)},
+    ),
 }
 """Blocos acrescentados DEPOIS do produto do nível, com `id` continuando a contagem.
 
